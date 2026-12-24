@@ -1,0 +1,54 @@
+{
+ "manifest_version": 3,
+ "name": "Study desk tracker",
+ "version": "1.8",
+ "permissions": [
+  "tabs",
+  "idle",
+  "alarms",
+  "storage",
+  "scripting"
+ ],
+ "host_permissions": [
+  "http://*/*",
+  "https://*/*"
+ ],
+ "background": {
+  "scripts": [
+   "service-worker.js"
+  ]
+ },
+ "content_scripts": [
+  {
+   "matches": [
+    "http://*/*",
+    "https://*/*"
+   ],
+   "js": [
+    "site-bridge.js"
+   ]
+  },
+  {
+   "matches": [
+    "http://*/*",
+    "https://*/*"
+   ],
+   "js": [
+    "video.js"
+   ],
+   "all_frames": true
+  }
+ ],
+ "action": {
+  "default_popup": "popup.html"
+ },
+ "content_security_policy": {
+  "extension_pages": "script-src 'self'; object-src 'self'"
+ },
+ "browser_specific_settings": {
+  "gecko": {
+   "id": "study-desk@pari.local",
+   "strict_min_version": "128.0"
+  }
+ }
+}

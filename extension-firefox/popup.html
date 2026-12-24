@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="popup.css">
+<header><h1>Study desk</h1>
+<svg id="cat" viewBox="0 0 12 10" aria-hidden="true">
+<path fill="#f9a8d4" d="M1 0h1v1h1v1h6V1h1V0h1v2h1v7H0V2h1z"/>
+<g class="open" fill="#1a1020"><path d="M2 4h1v2H2zM9 4h1v2H9z"/></g><path class="shut" fill="#1a1020" d="M1 5h3v1H1zM8 5h3v1H8z"/>
+<path fill="#f43f8e" d="M5 6h2v1H5z"/><path class="paw" fill="#fff" d="M1 9h2v1H1zM9 9h2v1H9z"/></svg></header>
+<p id="status" role="status"></p>
+<button id="pause"></button><button id="open">Open web app 🎀</button>
+<details id="setup"><summary>Connection settings</summary>
+<label>Server address<input id="server" placeholder="http://localhost:4000"></label>
+<p>Choose your name on the website. The extension follows it.</p>
+<button id="connect">Save address and sync</button></details>
+<script src="popup.js"></script>
