@@ -79,8 +79,8 @@ summary{cursor:pointer}summary h3{display:inline;margin:0}details[open]>summary{
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let key=localStorage.key,who=localStorage.who,me,partner,sock,data={blocks:[],statuses:[]};
-async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-User':who||'','X-Key':key||''},body:body&&JSON.stringify(body)});const j=await r.json();if(r.status===401){logout();throw Error(j.error)}if(!r.ok){toast(j.error);throw Error(j.error)}return j}
+let key=localStorage.getItem('key'),who=localStorage.who,me,partner,sock,data={blocks:[],statuses:[]};
+async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-User':who||'','X-Key':key||''},body:body&&JSON.stringify(body)});const j=await r.json();if(r.status===401){if(localStorage.getItem('key'))logout();throw Error(j.error)}if(!r.ok){toast(j.error);throw Error(j.error)}return j}
 function toast(t){$('toast').textContent=t;setTimeout(()=>$('toast').textContent='',3000)}
 function beep(){const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();o.stop(a.currentTime+.15)}
 function show(v){document.querySelectorAll('[data-v]').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));for(const x of ['desk','settings','insights'])$(x).hidden=x!==v;if(v==='insights')loadInsights('7d')}
@@ -187,8 +187,8 @@ function logout(){localStorage.removeItem('key');tellExtension();location.reload
 async function showLogin(){({isSet}=await api('auth/status'));$('login').hidden=false;
  $('lmsg').textContent=isSet?'Enter your shared code and date.':'First time here: choose a 4-letter code and a date you will both remember.';
  $('lbtn').textContent=isSet?'Log in':'Create login'}
-async function enter(){const j=await api('auth/'+(isSet?'login':'setup'),'POST',{code:$('lcode').value,date:$('ldate').value});localStorage.key=j.key;tellExtension();location.reload()}
-async function changeLogin(){const j=await api('auth/change','PUT',{code:$('ncode').value,date:$('ndate').value});key=localStorage.key=j.key;tellExtension();$('ncode').value=$('ndate').value='';sock.connect();toast('Login updated')}
+async function enter(){const j=await api('auth/'+(isSet?'login':'setup'),'POST',{code:$('lcode').value,date:$('ldate').value});localStorage.setItem('key',j.key);tellExtension();location.reload()}
+async function changeLogin(){const j=await api('auth/change','PUT',{code:$('ncode').value,date:$('ndate').value});key=j.key;localStorage.setItem('key',key);tellExtension();$('ncode').value=$('ndate').value='';sock.connect();toast('Login updated')}
 async function choose(){$('auth').hidden=false;$('who').innerHTML='';for(const u of await api('users')){const b=document.createElement('button');b.textContent=u.name;b.onclick=()=>{localStorage.who=u._id;tellExtension();location.reload()};$('who').append(b)}}
 async function start(){if(!key)return showLogin();if(!who)return choose();try{await refresh()}catch{return choose()}$('app').hidden=false;me.whitelistRules.forEach(addRule);$('rtitle').textContent='Study sites for '+me.name;
  sock=io({auth:cb=>cb({who,key})});let due;const soon=()=>{clearTimeout(due);due=setTimeout(refresh,250)};sock.on('partner:status_update',soon);sock.on('timeline:updated',soon);sock.on('connect',soon);
