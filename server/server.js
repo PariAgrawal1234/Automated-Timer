@@ -1,5 +1,5 @@
 import dns from 'node:dns';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 import express from 'express'; import http from 'http'; import {Server} from 'socket.io';
 import mongoose from 'mongoose';
@@ -16,11 +16,39 @@ blockSchema.index({userId:1,source:1,lastHeartbeatAt:-1});
 blockSchema.index({roomId:1,endedAt:1});
 const Block=model('StudyBlock',blockSchema);
 
+// one shared login for both partners
+const Login=model('Login',new Schema({_id:String,salt:String,hash:String,token:String,fails:{type:Number,default:0},lockedUntil:Date}));
 const app=express(), server=http.createServer(app), io=new Server(server);
 app.use(express.json({limit:'20kb'})); app.use(express.static('public'));
 const wrap=f=>(req,res)=>f(req,res).catch(e=>res.status(400).json({error:e.message}));
 const auth=(req,res,next)=>{const id=req.get('x-user'); if(!IDS.includes(id)) return res.status(400).json({error:'Choose who you are'}); req.u={id,room:ROOM}; next()};
 const fail=m=>{throw new Error(m)};
+// ---- login: a 4-letter code and a date
+const secret=(code,date)=>{if(!/^[a-z]{4}$/i.test(code||'')||!/^\d{4}-\d{2}-\d{2}$/.test(date||'')) throw new Error('Enter a 4-letter code and a date'); return code.toLowerCase()+date};
+const sealed=s=>{const salt=randomBytes(16).toString('hex'); return {salt,hash:scryptSync(s,salt,32).toString('hex'),token:randomBytes(32).toString('hex'),fails:0,lockedUntil:null}};
+let token=null; // the current session key, shared by both partners
+const valid=k=>!!token&&k===token;
+app.get('/api/auth/status',wrap(async(req,res)=>res.json({isSet:!!await Login.exists({_id:'login'})})));
+app.post('/api/auth/setup',wrap(async(req,res)=>{ // works only once
+ const d=sealed(secret(req.body.code,req.body.date));
+ await Login.create({_id:'login',...d}).catch(()=>{throw new Error('A login already exists. Refresh and log in.')});
+ token=d.token; res.json({key:token});
+}));
+app.post('/api/auth/login',wrap(async(req,res)=>{
+ const s=secret(req.body.code,req.body.date);
+ // count the attempt before checking it, so parallel guesses cannot slip past the limit
+ const l=await Login.findOneAndUpdate({_id:'login',$or:[{lockedUntil:null},{lockedUntil:{$lt:new Date()}}]},{$inc:{fails:1}},{new:true});
+ if(!l) fail('Too many wrong tries. Wait 15 minutes.');
+ if(l.fails>5){await Login.updateOne({_id:'login'},{fails:0,lockedUntil:new Date(Date.now()+15*MIN)}); fail('Too many wrong tries. Wait 15 minutes.');}
+ if(!timingSafeEqual(scryptSync(s,l.salt,32),Buffer.from(l.hash,'hex'))) fail('Wrong code or date');
+ await Login.updateOne({_id:'login'},{fails:0,lockedUntil:null}); token=l.token; res.json({key:l.token});
+}));
+// everything below needs the session key
+app.use('/api',(req,res,next)=>valid(req.get('x-key'))?next():res.status(401).json({error:'Please log in'}));
+app.put('/api/auth/change',wrap(async(req,res)=>{
+ const d=sealed(secret(req.body.code,req.body.date));
+ await Login.updateOne({_id:'login'},d); token=d.token; res.json({key:token}); io.disconnectSockets(true);
+}));
 app.get('/api/users',wrap(async(req,res)=>res.json(await User.find({_id:{$in:IDS}},'name').sort({_id:1}))));
 app.get('/api/me',auth,wrap(async(req,res)=>{
  const me=await User.findById(req.u.id), partner=await User.findOne({_id:{$in:IDS,$ne:req.u.id}},'name');
@@ -121,7 +149,7 @@ app.get('/api/insights',auth,wrap(async(req,res)=>{
 }));
 
 const chats=new Map(), wipe=room=>{chats.delete(room); io.to(room).emit('chat:wiped')};
-io.use((s,next)=>{const id=s.handshake.auth.who; if(!IDS.includes(id)) return next(new Error('unknown user')); s.u={id,room:ROOM}; next()});
+io.use((s,next)=>{if(!valid(s.handshake.auth.key)) return next(new Error('login')); const id=s.handshake.auth.who; if(!IDS.includes(id)) return next(new Error('unknown user')); s.u={id,room:ROOM}; next()});
 io.on('connection',s=>{const {room,id}=s.u; s.join(room); s.emit('chat:history',chats.get(room)||[]);
  const list=()=>chats.get(room)||[];
  s.on('chat:send',(t,replyId)=>{const text=String(t).slice(0,1000).trim(); if(!text)return; const q=list().find(x=>x.id===replyId);
@@ -141,5 +169,6 @@ setInterval(async()=>{ try{
  for(const room of chats.keys()) if(Date.now()-activity.get(room)>120*MIN) wipe(room);
 }catch(e){console.error(e.message)} },MIN);
 await mongoose.connect(MONGODB_URI);
+token=(await Login.findById('login'))?.token||null;
 await User.collection.dropIndex('email_1').catch(() => {});
 for(const [i,name] of NAMES.split(',').slice(0,2).entries()) await User.updateOne({_id:IDS[i]},{name:name.trim()},{upsert:true}); server.listen(PORT,()=>console.log(`http://localhost:${PORT}`));

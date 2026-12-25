@@ -1,14 +1,14 @@
 const DEFAULT_SERVER='http://localhost:4000';
-async function call(path,opt={}){const {server=DEFAULT_SERVER,who}=await chrome.storage.local.get(['server','who']);
- const r=await fetch(server+'/api/'+path,{...opt,signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','X-User':who}});
+async function call(path,opt={}){const {server=DEFAULT_SERVER,who,key}=await chrome.storage.local.get(['server','who','key']);
+ const r=await fetch(server+'/api/'+path,{...opt,signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','X-User':who,'X-Key':key||''}});
  if(!r.ok){const j=await r.json().catch(()=>({}));throw Error(j.error||'Error '+r.status)}return r.json()}
 async function sync(){const {me}=await call('me');await chrome.storage.local.set({rules:me.whitelistRules,name:me.name,syncedAt:Date.now()})}
 // everything saved about one person, dropped when the person or server changes
 const PERSONAL=['rules','name','syncedAt','sentAt','sentFor','current','reason','error'];
-async function siteSaid(who,origin){const s=await chrome.storage.local.get(['server','who']);
+async function siteSaid(who,origin,key){const s=await chrome.storage.local.get(['server','who']);
  if(origin!==(s.server||DEFAULT_SERVER))return false; // only trust the server you entered
  if((who||null)!==(s.who||null))await chrome.storage.local.remove(PERSONAL);
- await chrome.storage.local.set({server:origin,who:who||null,syncedAt:0});
+ await chrome.storage.local.set({server:origin,who:who||null,key:key||null,syncedAt:0});
  await run(false);
  return true;
 }
@@ -29,7 +29,8 @@ function frameVideo(){
  return v.some(v=>!v.paused&&!v.ended)?'playing':v.some(v=>v.played.length)?'paused':'none'}
 async function videoState(tabId){try{const all=(await chrome.scripting.executeScript({target:{tabId,allFrames:true},func:frameVideo})).map(r=>r.result);
  return all.includes('playing')?'playing':all.includes('paused')?'paused':'none'}catch{return 'none'}}
-async function run(fromPopup,away){const {who,paused}=await chrome.storage.local.get(['who','paused']);
+async function run(fromPopup,away){const {who,paused,key}=await chrome.storage.local.get(['who','paused','key']);
+ if(who&&!key)return chrome.storage.local.set({current:null,error:'Log in on the website',reason:null});
  if(!who)return chrome.storage.local.set({current:null,error:null,reason:'Choose your name on the website'});
  if(paused){await chrome.storage.local.set({current:null,reason:'Paused',error:null});return stop()}
  let online=true,error=null;const failed=e=>{online=false;error='Sync failed: '+e.message};
@@ -72,7 +73,7 @@ chrome.windows.onFocusChanged.addListener(w=>enqueue(()=>run(false,w===chrome.wi
 chrome.tabs.onRemoved.addListener(()=>beat());
 chrome.runtime.onMessage.addListener((m,sender,reply)=>{
  let job;
- if(m?.type==='site'){if(!sender.tab||sender.frameId!==0)return;job=enqueue(()=>siteSaid(m.who,new URL(sender.url).origin))}
+ if(m?.type==='site'){if(!sender.tab||sender.frameId!==0)return;job=enqueue(()=>siteSaid(m.who,new URL(sender.url).origin,m.key))}
  else if(m?.type==='video'){if(!sender.tab?.active)return;job=beat()}
  else job=beat(true);
  job.then(ok=>reply(ok!==false),()=>reply(false));return true});

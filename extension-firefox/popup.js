@@ -7,7 +7,7 @@ async function draw(){const s=await chrome.storage.local.get(null);
  $('pause').textContent=s.paused?'Resume tracking':'Pause tracking';
  $('status').textContent=note||(!s.who?'Not signed in. Open the web app and choose your name.':s.error||[`Signed in as ${s.name||'?'}, ${(s.rules||[]).length} study sites`,s.reason||s.current||'',s.video?'Video detected: '+s.video:'',s.sentAt?'Last sent '+new Date(s.sentAt).toLocaleTimeString():'Nothing sent yet'].filter(Boolean).join('. '))}
 $('connect').onclick=async()=>{const server=base(),old=await chrome.storage.local.get('server');$('server').value=server;
- if(server!==old.server)await chrome.storage.local.remove(['who','name','rules','syncedAt','sentAt','sentFor','current','reason','error']);
+ if(server!==old.server)await chrome.storage.local.remove(['who','key','name','rules','syncedAt','sentAt','sentFor','current','reason','error']);
  await chrome.storage.local.set({server});
  // ask open website tabs who is signed in
  for(const t of await chrome.tabs.query({}))chrome.tabs.sendMessage(t.id,'who').catch(()=>{});

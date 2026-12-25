@@ -53,6 +53,7 @@ summary{cursor:pointer}summary h3{display:inline;margin:0}details[open]>summary{
 #log .more,#log .acts button{font-size:14px;padding:0 8px}.acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.tally{display:block}
 #replying{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
 </style>
+<div id="login" hidden><h1>Study desk</h1><section><p id="lmsg"></p><div class="fields"><label>4-letter code<input id="lcode" type="password" maxlength="4" autocomplete="off"></label><label>Date<input id="ldate" type="date"></label></div><button class="primary" id="lbtn" onclick="enter()">Log in</button></section></div>
 <div id="auth" hidden><h1>Study desk</h1><section><p>Who is using this device?</p><div id="who"></div></section></div>
 <div id="app" hidden>
 <nav><button data-v="desk" aria-current="page" onclick="show('desk')">Desk</button><button data-v="settings" onclick="show('settings')">Settings</button><button data-v="insights" onclick="show('insights')">Insights</button></nav>
@@ -71,14 +72,15 @@ summary{cursor:pointer}summary h3{display:inline;margin:0}details[open]>summary{
 <div id="nudges"></div><details><summary>Emoji and stickers</summary><div id="emojis"></div><div id="stickers"></div></details></section>
 </div></div>
 <div id="settings" hidden class="stack"><section><h3 id="rtitle">Study sites</h3><p><small>Each row needs a site and a subject. The title keyword is optional.</small></p><div id="rules" onchange="autoSave()"></div><button class="primary" onclick="addRule({color:'#fb7185'})">Add site</button> <small id="saved">Changes save automatically.</small></section>
-<div><button onclick="switchPerson()">Switch person</button></div></div>
+<section><h3>Change login</h3><p><small>This logs your partner out, so tell them the new code and date.</small></p><div class="fields"><label>New 4-letter code<input id="ncode" type="password" maxlength="4" autocomplete="off"></label><label>New date<input id="ndate" type="date"></label></div><button onclick="changeLogin()">Save new login</button></section>
+<div><button onclick="switchPerson()">Switch person</button> <button onclick="logout()">Log out</button></div></div>
 <div id="insights" hidden><div class="tabs"><button id="r7d" onclick="loadInsights('7d')">7 days</button><button id="r30d" onclick="loadInsights('30d')">30 days</button></div><div id="stats"></div></div></div>
 <div id="toast"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let who=localStorage.who,me,partner,sock,data={blocks:[],statuses:[]};
-async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-User':who||''},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok){toast(j.error);throw Error(j.error)}return j}
+let key=localStorage.key,who=localStorage.who,me,partner,sock,data={blocks:[],statuses:[]};
+async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-User':who||'','X-Key':key||''},body:body&&JSON.stringify(body)});const j=await r.json();if(r.status===401){logout();throw Error(j.error)}if(!r.ok){toast(j.error);throw Error(j.error)}return j}
 function toast(t){$('toast').textContent=t;setTimeout(()=>$('toast').textContent='',3000)}
 function beep(){const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();o.stop(a.currentTime+.15)}
 function show(v){document.querySelectorAll('[data-v]').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));for(const x of ['desk','settings','insights'])$(x).hidden=x!==v;if(v==='insights')loadInsights('7d')}
@@ -129,7 +131,7 @@ if(who&&localStorage.timer){localStorage[timerKey]=localStorage.timer;localStora
 let timer=JSON.parse(localStorage[timerKey]||'null'),loop;
 // the timer ends if its tab has been closed for a while
 if(timer&&!(Date.now()-localStorage[timerKey+':seen']<150000)){localStorage.removeItem(timerKey);timer=null}
-addEventListener('pagehide',()=>{if(timer){localStorage[timerKey+':seen']=Date.now();fetch('/api/timer/stop',{method:'POST',keepalive:true,headers:{'X-User':who}})}});
+addEventListener('pagehide',()=>{if(timer){localStorage[timerKey+':seen']=Date.now();fetch('/api/timer/stop',{method:'POST',keepalive:true,headers:{'X-User':who,'X-Key':key}})}});
 addEventListener('studydesk:stop',()=>{if(timer)toggleTimer()});
 // with the extension connected, it is the only tracker in this browser
 addEventListener('studydesk:extension',()=>{$('tbox').hidden=true;$('exnote').hidden=false;if(timer)toggleTimer()});
@@ -180,9 +182,16 @@ async function loadInsights(range){const j=await api('insights?range='+range),c=
   <h3>Time of day</h3><small>${hours[peak]?`Busiest hour starts at ${hourName(peak)} (last 14 days)`:'No study logged yet'}</small>${bars(hours,c[i],h=>h%6===0?hourName(h):'',(v,h)=>hourName(h)+': '+dur(v)+' a day on average')}
   <h3>Subjects</h3>${subjects.map(([k,v])=>`<div class="row"><span>${esc(k)}</span><b>${dur(v.m)}</b></div><div class="meter"><i style="width:${v.m/top*100}%;background:${esc(v.color)}"></i></div>`).join('')||'<small>No study logged yet.</small>'}</section>`}).join('')+
   `<section><h3>Studying together</h3><div class="row"><span>Together</span><b>${dur(j.together)}</b></div><div class="row"><span>Apart</span><b>${dur(j.solo)}</b></div>${j.insights.map(x=>`<p class="note">${esc(x)}</p>`).join('')}</section>`}
+let isSet=true;
+function logout(){localStorage.removeItem('key');tellExtension();location.reload()}
+async function showLogin(){({isSet}=await api('auth/status'));$('login').hidden=false;
+ $('lmsg').textContent=isSet?'Enter your shared code and date.':'First time here: choose a 4-letter code and a date you will both remember.';
+ $('lbtn').textContent=isSet?'Log in':'Create login'}
+async function enter(){const j=await api('auth/'+(isSet?'login':'setup'),'POST',{code:$('lcode').value,date:$('ldate').value});localStorage.key=j.key;tellExtension();location.reload()}
+async function changeLogin(){const j=await api('auth/change','PUT',{code:$('ncode').value,date:$('ndate').value});key=localStorage.key=j.key;tellExtension();$('ncode').value=$('ndate').value='';sock.connect();toast('Login updated')}
 async function choose(){$('auth').hidden=false;$('who').innerHTML='';for(const u of await api('users')){const b=document.createElement('button');b.textContent=u.name;b.onclick=()=>{localStorage.who=u._id;tellExtension();location.reload()};$('who').append(b)}}
-async function start(){if(!who)return choose();try{await refresh()}catch{return choose()}$('app').hidden=false;me.whitelistRules.forEach(addRule);$('rtitle').textContent='Study sites for '+me.name;
- sock=io({auth:{who}});let due;const soon=()=>{clearTimeout(due);due=setTimeout(refresh,250)};sock.on('partner:status_update',soon);sock.on('timeline:updated',soon);sock.on('connect',soon);
+async function start(){if(!key)return showLogin();if(!who)return choose();try{await refresh()}catch{return choose()}$('app').hidden=false;me.whitelistRules.forEach(addRule);$('rtitle').textContent='Study sites for '+me.name;
+ sock=io({auth:cb=>cb({who,key})});let due;const soon=()=>{clearTimeout(due);due=setTimeout(refresh,250)};sock.on('partner:status_update',soon);sock.on('timeline:updated',soon);sock.on('connect',soon);
  sock.on('connect_error',()=>toast('Chat disconnected. Check the server.'));sock.on('chat:history',h=>{$('log').innerHTML='';h.forEach(line)});sock.on('chat:receive',incoming);sock.on('chat:update',m=>find(m.id)?.replaceWith(bubble(m)));sock.on('chat:removed',id=>{find(id)?.remove();if(replyTo===id)cancelReply()});sock.on('chat:wiped',()=>{$('log').innerHTML='';cancelReply()});
  sock.on('chat:typing',()=>{$('typing').textContent='Partner is typing';setTimeout(()=>$('typing').textContent='',1500)});
  sock.on('chat:nudge',n=>{toast(n);beep();hearts()});
