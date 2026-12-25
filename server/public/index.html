@@ -71,7 +71,7 @@ summary{cursor:pointer}summary h3{display:inline;margin:0}details[open]>summary{
 <div id="log"></div><small id="typing"></small><div id="replying" hidden><small id="replytext"></small><button onclick="cancelReply()" aria-label="Cancel reply">✕</button></div><div class="send"><input id="msg" placeholder="Message"><button class="primary" onclick="send()">Send</button></div>
 <div id="nudges"></div><details><summary>Emoji and stickers</summary><div id="emojis"></div><div id="stickers"></div></details></section>
 </div></div>
-<div id="settings" hidden class="stack"><section><h3 id="rtitle">Study sites</h3><p><small>Each row needs a site and a subject. The title keyword is optional.</small></p><div id="rules" onchange="autoSave()"></div><button class="primary" onclick="addRule({color:'#fb7185'})">Add site</button> <small id="saved">Changes save automatically.</small></section>
+<div id="settings" hidden class="stack"><section><h3 id="rtitle">Study sites</h3><p><small>Add as many sites as you like. Only the site is required.</small></p><div id="rules" onchange="autoSave()"></div><button class="primary" onclick="addRule({color:'#fb7185'})">Add site</button> <button class="primary" onclick="saveNow()">Save sites</button> <p><small id="saved" role="status">Changes also save automatically.</small></p></section>
 <section><h3>Change login</h3><p><small>This logs your partner out, so tell them the new code and date.</small></p><div class="fields"><label>New 4-letter code<input id="ncode" type="password" maxlength="4" autocomplete="off"></label><label>New date<input id="ndate" type="date"></label></div><button onclick="changeLogin()">Save new login</button></section>
 <div><button onclick="switchPerson()">Switch person</button> <button onclick="logout()">Log out</button></div></div>
 <div id="insights" hidden><div class="tabs"><button id="r7d" onclick="loadInsights('7d')">7 days</button><button id="r30d" onclick="loadInsights('30d')">30 days</button></div><div id="stats"></div></div></div>
@@ -166,7 +166,13 @@ function incoming(m){line(m);if(m.from!==me._id&&document.hidden){document.title
 addEventListener('visibilitychange',()=>{if(!document.hidden){unread=0;document.title='Study desk'}});
 function addRule(r){const d=document.createElement('div');d.innerHTML=['domain','titleKeyword','subjectLabel','color'].map(k=>`<input data-k="${k}" type="${k==='color'?'color':'text'}" placeholder="${k==='domain'?'leetcode.com':k==='titleKeyword'?'Title keyword (optional)':'Subject'}" value="${esc(r[k])}">`).join('')+'<button onclick="this.parentNode.remove();autoSave()">Remove</button>';$('rules').append(d)}
 let saveTimer;function autoSave(){$('saved').textContent='Saving...';clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveRules().catch(()=>$('saved').textContent='Not saved. Check the server.'),400)}
-async function saveRules(){const rules=[...$('rules').children].map(d=>Object.fromEntries([...d.querySelectorAll('input')].map(i=>[i.dataset.k,i.value.trim()]))).filter(r=>r.domain&&r.subjectLabel);await api('me/whitelist','PUT',{rules});tellExtension();$('saved').textContent=`Saved ${rules.length} study sites. Each needs a site and a subject.`}
+async function saveRules(){const rows=[...$('rules').children].map(d=>Object.fromEntries([...d.querySelectorAll('input')].map(i=>[i.dataset.k,i.value.trim()])));
+ const rules=rows.filter(r=>r.domain);
+ // a row without a subject is named after its site, so nothing you typed is silently dropped
+ for(const r of rules)r.subjectLabel=r.subjectLabel||r.domain.replace(/^https?:\/\//i,'').replace(/^www\./i,'').split('/')[0];
+ await api('me/whitelist','PUT',{rules});tellExtension();const skipped=rows.length-rules.length;
+ $('saved').textContent=`Saved ${rules.length} study sites.`+(skipped?` ${skipped} empty row(s) not saved: type a site.`:'')}
+async function saveNow(){clearTimeout(saveTimer);$('saved').textContent='Saving...';try{await saveRules();toast('Study sites saved')}catch{$('saved').textContent='Not saved. Check your connection and try again.'}}
 const bars=(vals,color,label,tip)=>{const max=Math.max(1,...vals);return `<div class="cols">${vals.map((v,i)=>`<div class="col" title="${tip(v,i)}">${vals.length<=7&&v?`<span>${dur(v)}</span>`:''}<i style="height:${v/max*90}px;background:${color}"></i><span>${label(i)||'&nbsp;'}</span></div>`).join('')}</div>`};
 async function loadInsights(range){const j=await api('insights?range='+range),c=['#fb7185','#f59e0b'];
  for(const r of ['7d','30d'])$('r'+r).toggleAttribute('aria-current',r===range);
