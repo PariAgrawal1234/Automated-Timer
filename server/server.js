@@ -1,3 +1,4 @@
+import path from 'node:path';
 import dns from 'node:dns';
 import {randomUUID,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
@@ -19,7 +20,15 @@ const Block=model('StudyBlock',blockSchema);
 // one shared login for both partners
 const Login=model('Login',new Schema({_id:String,salt:String,hash:String,token:String,fails:{type:Number,default:0},lockedUntil:Date}));
 const app=express(), server=http.createServer(app), io=new Server(server);
-app.use(express.json({limit:'20kb'})); app.use(express.static('public'));
+app.use(express.json({limit:'20kb'})); 
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User, X-Key');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use(express.static(path.join(import.meta.dirname, 'public')));
 const wrap=f=>(req,res)=>f(req,res).catch(e=>res.status(400).json({error:e.message}));
 const auth=(req,res,next)=>{const id=req.get('x-user'); if(!IDS.includes(id)) return res.status(400).json({error:'Choose who you are'}); req.u={id,room:ROOM}; next()};
 const fail=m=>{throw new Error(m)};
