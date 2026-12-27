@@ -171,4 +171,5 @@ setInterval(async()=>{ try{
 await mongoose.connect(MONGODB_URI);
 token=(await Login.findById('login'))?.token||null;
 await User.collection.dropIndex('email_1').catch(() => {});
-for(const [i,name] of NAMES.split(',').slice(0,2).entries()) await User.updateOne({_id:IDS[i]},{name:name.trim()},{upsert:true}); server.listen(PORT,()=>console.log(`http://localhost:${PORT}`));
+for(const [i,name] of NAMES.split(',').slice(0,2).entries()) await User.updateOne({_id:IDS[i]},{name:name.trim()},{upsert:true});
+server.listen(Number(PORT), '0.0.0.0', () => console.log(`Listening on 0.0.0.0:${PORT}`));
